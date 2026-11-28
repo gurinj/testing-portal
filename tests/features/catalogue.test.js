@@ -29,6 +29,14 @@ module.exports = async t => {
   const missing = [...app].filter(id => !byId.has(id)), extra = rows.filter(r => !app.has(r.id)).map(r => r.id);
   ok(!missing.length && !extra.length, `the checks of the document are the checks of config/catalogue.json (${rows.length})`, `missing in the document: ${missing.join(', ')} · not in catalogue.json: ${extra.join(', ')}`);
 
+  // check texts of the reports: the catalogue's wording, links as plain text without their address
+  const SHORTER = new Set(['2.x']);   // the app words 2.x shorter: "Other schema error"
+  const plainText = s => s.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+  const textBad = rows.filter(r => catalogue.rules[r.id] && !SHORTER.has(r.id) && catalogue.rules[r.id].check !== plainText(r.check))
+    .map(r => `${r.id}: "${catalogue.rules[r.id].check}"`);
+  ok(!textBad.length, 'the check texts in config/catalogue.json (shown in report details) are the catalogue\'s wording', textBad.join('; '));
+  ok(!Object.values(catalogue.rules).some(r => /https?:\/\/|Not in the catalogue yet/.test(r.check || '')), 'no check text has a link address or says "Not in the catalogue yet"');
+
   // status and Built in follow catalogue.json: not built, covered by
   const badStatus = rows.filter(r => {
     const notBuilt = r.id in (catalogue.notImplemented || {}), covered = !!(catalogue.rules[r.id] || {}).coveredBy;

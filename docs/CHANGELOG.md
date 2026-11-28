@@ -7,6 +7,7 @@
 - Data: `config/catalogue-doc.json`, made by `node tools/update-catalogue.js` from `docs/reference/validation-catalogue.md` (the Markdown export of the catalogue document of 2026-11-28). The tests check that it is the current conversion, that its checks are the checks of `config/catalogue.json` with the same severities and reason codes, and that "Built in" matches the code.
 - About: "What is checked" lists no checks any more; it links to the Catalogue page.
 - The offline file embeds the catalogue data.
+- Report texts (`config/catalogue.json`): the check text of 7.23 no longer ends with the link address in brackets, and X.1 no longer says "Not in the catalogue yet"; both now use the catalogue's wording.
 
 ## 0.4.0-m3 – 2026-11-24 – Fix the errors, runs and comparison, email
 
