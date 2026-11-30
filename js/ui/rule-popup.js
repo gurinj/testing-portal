@@ -13,7 +13,7 @@
   'use strict';
   const TP = g.TP = g.TP || {};
   const { ic, esc } = TP.ui.h;
-  let dlg = null, from = null;
+  let dlg = null, from = null, fromFid = null;
 
   function ensure() {
     if (dlg && dlg.isConnected) return dlg;
@@ -55,6 +55,7 @@
     const run = runOf(state, d.n);
     const el = ensure();
     from = document.activeElement;
+    fromFid = from && from.dataset ? from.dataset.fid || null : null;
     el.innerHTML = frame(key, 'Rule details', '<p class="boot">Loading the catalogue…</p>');
     if (!el.open) { el.showModal(); document.documentElement.classList.add('popup-open'); }
     const C = TP.ui.catalogue;
@@ -78,7 +79,7 @@
     rule: (d, state) => { open(d, state); },
     'rule-close': () => close(),
     'rule-go': (d, state) => {
-      state.returnTo = { screen: state.screen, y: window.scrollY };
+      state.returnTo = { screen: state.screen, y: window.scrollY, fid: fromFid };
       from = null;
       close();
       location.hash = `#catalogue${d.k ? '/' + d.k : ''}`;

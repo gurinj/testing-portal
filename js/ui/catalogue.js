@@ -96,15 +96,26 @@
     return a || b ? { ...(a || {}), ...(b || {}) } : null;
   }
 
+  /*
+   * "An empty setting switches its check off": a part waits while the settings it needs are empty
+   * (offKeys, empty in the built-in settings; tools/catalogue-view.js), or when another setting it
+   * reads has been emptied.
+   */
+  const isEmpty = x => x == null || x === '' || (Array.isArray(x) && !x.length) || (typeof x === 'object' && !Array.isArray(x) && !Object.keys(x).some(k => !k.startsWith('_')));
+  const waits = (v, st) => (!!v.offKeys && v.offKeys.every(k => isEmpty(getPath(st, k))))
+    || v.keys.some(k => k !== 'app.maxFileMB' && !(v.offKeys || []).includes(k) && isEmpty(getPath(st, k)));
+
   /* a check with the settings st: parts with their severity, code and on/off; status, severities, fix kinds */
   function live(c, st) {
     const parts = (c.variants || []).map(v => {
       const o = overrideOf(st, c, v);
       const changed = !!(o && (o.severity || o.enabled === false || o.code !== undefined));
-      return { v, sev: (o && o.severity) || v.sev, code: o && o.code !== undefined ? (o.code || null) : v.code, on: !(o && o.enabled === false), changed, o: changed ? o : null };
+      return { v, sev: (o && o.severity) || v.sev, code: o && o.code !== undefined ? (o.code || null) : v.code, on: !(o && o.enabled === false), idle: waits(v, st), changed, o: changed ? o : null };
     });
     let status = c.status;
-    if ((status === 'yes' || status === 'silent') && parts.length && parts.every(p => !p.on)) status = 'off';
+    // off in the catalogue because its settings are empty, and a value is set now: it runs
+    if (status === 'off' && c.emptySettings && parts.some(p => p.on && !p.idle)) status = 'yes';
+    if ((status === 'yes' || status === 'silent') && parts.length && parts.every(p => !p.on || p.idle)) status = 'off';
     const doc = sevParse(c.sev);
     const onParts = parts.filter(p => p.on);
     const sevs = parts.length ? [...new Set((onParts.length ? onParts : parts).map(p => p.sev))] : doc.sevs;
@@ -180,9 +191,11 @@
   function partBlock(c, P, L, opts) {
     const v = P.v, multi = L.parts.length > 1, rows = [];
     const sevNow = P.on ? `${sevDot(P.sev, true)} ${SEVW[P.sev]}` : '<span class="atag off">Off</span>';
+    const emptyNow = P.on && P.idle ? v.keys.filter(k => k !== 'app.maxFileMB' && isEmpty(getPath(opts.st, k))) : [];
+    const idle = emptyNow.length ? `<span class="setnote">${ic('info', 16)}<span>Finds nothing while ${emptyNow.length > 1 ? 'these settings are' : 'this setting is'} empty: ${emptyNow.map(k => `<span class="code">${esc(k)}</span>`).join(', ')}.</span></span>` : '';
     if (multi) rows.push(['Finding title in the report', esc(v.title || '–'), true]);
     rows.push([opts.popup ? 'Severity and code in this run' : 'Severity and code in the app', `${sevNow} · ${v.code || P.code ? `<span class="code">${esc(P.code || '–')}</span>` : '<span class="muted">no reason code</span>'}`
-      + (P.changed ? `<span class="setnote">${ic('info', 16)}<span>Changed by the settings: ${esc(changeText(P.o))}${P.o._why ? `. ${esc(P.o._why)}` : ''}</span></span>` : '')]);
+      + (P.changed ? `<span class="setnote">${ic('info', 16)}<span>Changed by the settings: ${esc(changeText(P.o))}${P.o._why ? `. ${esc(P.o._why)}` : ''}</span></span>` : '') + idle]);
     if (v.levels.length || c.stage <= 2) rows.push(['Reported at', esc(v.levels.length ? v.levels.join(' · ') : c.stage <= 1 ? 'The file (the run stops)' : 'The element with the schema error')]);
     if (v.types.length) rows.push([v.neg ? 'Not for payment types' : 'Payment types', esc(v.types.map(t => (data.types || {})[t] || t).join(', '))]);
     if (v.hint) rows.push(['How to fix (hint)', esc(v.hint), true]);
@@ -192,7 +205,7 @@
     }
     rows.push(['Fix the errors', fixHtml(v.fix), true]);
     const head = multi ? `<h4><span class="code">${esc(v.key)}</span> ${esc(v.title || '')}${opts.part === (v.part || '') && opts.popup ? ' <span class="atag here">This finding</span>' : ''}</h4>` : '';
-    return `<div class="cvar${P.on ? '' : ' off'}" id="${opts.popup ? 'rp' : 'cv'}-${esc(v.key)}" data-key="${esc(v.key)}">${head}${kvList(rows)}</div>`;
+    return `<div class="cvar${P.on && !P.idle ? '' : ' off'}" id="${opts.popup ? 'rp' : 'cv'}-${esc(v.key)}" data-key="${esc(v.key)}">${head}${kvList(rows)}</div>`;
   }
 
   function techBlock(c, L) {
@@ -252,7 +265,7 @@
     const sub = c.status === 'yes' || c.status === 'off' || c.status === 'silent' ? (c.appTitle ? `In the report: ${c.appTitle}` : '') : plain(c.app);
     const nParts = (c.variants || []).length;
     return `<li class="find catcard ${L.status}${open ? ' open' : ''}" id="c-${esc(c.id)}" data-id="${esc(c.id)}">
-  <button class="fhead" data-act="cat-card" data-id="${esc(c.id)}" aria-expanded="${open}" data-fid="cc-${esc(c.id)}">${sevDot(L.main)}<span class="ftxt"><b>${inline(c.check)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="fmeta"><span class="rid">${esc(c.id)}${nParts > 1 ? ` · ${nParts} parts` : ''}${L.codes.length ? ` · <span class="code">${esc(L.codes.join(', '))}</span>` : ''}</span><span class="atag ${L.status}">${TAG[L.status]}</span></span>${ic('chev')}</button>
+  <button class="fhead" data-act="cat-card" data-id="${esc(c.id)}" aria-expanded="${open}" data-fid="cc-${esc(c.id)}">${sevDot(L.main)}<span class="ftxt"><b>${esc(plain(c.check))}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="fmeta"><span class="rid">${esc(c.id)}${nParts > 1 ? ` · ${nParts} parts` : ''}${L.codes.length ? ` · <span class="code">${esc(L.codes.join(', '))}</span>` : ''}</span><span class="atag ${L.status}">${TAG[L.status]}</span></span>${ic('chev')}</button>
   <div class="fbody"${open ? '' : ' hidden'}>${open ? cardBody(c) + cardFoot(c) : ''}</div></li>`;
   }
   const cardFoot = c => `<div class="factions"><button class="btn sec sm" data-act="cat-link" data-id="${esc(c.id)}">${ic('copy', 18)}Copy the link to ${esc(c.id)}</button></div>`;
@@ -415,8 +428,14 @@
     const nav = document.getElementById('catnav');
     if (!nav) return;
     const y = nav.getBoundingClientRect().bottom + 24;
+    const secs = [...document.querySelectorAll('.catalogue .catsec:not([hidden])')];
     let cur = null;
-    for (const s of document.querySelectorAll('.catalogue .catsec:not([hidden])')) { if (s.getBoundingClientRect().top <= y) cur = s.dataset.sec; else break; }
+    for (const s of secs) { if (s.getBoundingClientRect().top <= y) cur = s.dataset.sec; else break; }
+    // at the end of the page the last sections cannot reach the top: the one chosen in the submenu, if it is in view, else the last
+    if (secs.length && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) {
+      const chosen = ui.chosen && secs.find(s => s.dataset.sec === ui.chosen);
+      cur = chosen && chosen.getBoundingClientRect().top < window.innerHeight ? ui.chosen : secs[secs.length - 1].dataset.sec;
+    }
     for (const a of document.querySelectorAll('#catlinks a')) {
       const here = a.dataset.id === cur;
       if (here === (a.getAttribute('aria-current') === 'location')) continue;
@@ -504,7 +523,7 @@
   TP.ui.actions = TP.ui.actions || {};
   Object.assign(TP.ui.actions, {
     'cat-card': d => { const on = !ui.open.has(d.id); openCard(d.id, on); if (on) address(d.id); },
-    'cat-go': d => { if (goTo(d.id)) address(d.id); },
+    'cat-go': d => { ui.chosen = d.id; if (goTo(d.id)) address(d.id); },
     'cat-f': d => { const s = filt[d.g]; s.has(d.v) ? s.delete(d.v) : s.add(d.v); apply(); },
     'cat-untag': d => { if (d.g === 'q') { filt.q = ''; const q = document.getElementById('cq'); if (q) q.value = ''; } else filt[d.g].delete(d.v); apply(); },
     'cat-clear': () => { clearFilters(); apply(); const q = document.getElementById('cq'); if (q) q.focus(); },

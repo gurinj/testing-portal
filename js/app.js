@@ -91,7 +91,9 @@
     // Kept until the next click there (Back fires popstate and hashchange, both render).
     const ret = state.returnTo;
     if (ret && state.screen !== 'catalogue' && state.screen !== ret.screen) state.returnTo = null;
-    render(true, ret && ret.screen === state.screen ? ret.y : undefined);
+    const same = ret && ret.screen === state.screen;
+    render(true, same ? ret.y : undefined);
+    if (same && ret.fid) { const el = document.querySelector(`[data-fid="${ret.fid}"]`); if (el) el.focus({ preventScroll: true }); }
   }
   window.addEventListener('hashchange', fromHash);
   window.addEventListener('popstate', fromHash);

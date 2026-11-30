@@ -9,8 +9,12 @@
 - **Addresses** per section, check and part: `#catalogue/stage-4`, `#catalogue/4.28`, `#catalogue/4.2-age`; Copy link on each card.
 - **Rule pop-up** from every finding of the report, the fix screen (the rule id) and the comparison: the check's card with the finding's part first and the values of that run's settings; "Show in the Catalogue" opens the page, Back returns to the same place of the results. Not in the printable report, CSV or email.
 - **Runs as: Single web page** when the single file is opened from a web address.
-- **Publishing without Actions** (work): `node tools/release.js [--next] [--push]` puts the single file on the branch `pages` (`index.html`, or `next/index.html`, with `.nojekyll`); it refuses without a build whose tests passed (`dist/build-info.json`). Steps for Copilot in `.github/copilot-instructions.md`.
-- github.com: the workflow builds and tests `main` and `next`, and publishes only `main`.
+- **An empty setting switches its check off:** checks that are Off because their settings are empty (6.1, 6.2, 6.5, 6.9, 6.10, 7.12, 7.22, 10.9) show as running once a settings file sets a value; a part whose setting is emptied says it finds nothing. A document that calls such a check Yes stops the build.
+- **Publishing without Actions** (work): `node tools/release.js [--next] [--push]` puts the single file on the branch `pages` (`index.html`, or `next/index.html`, with `.nojekyll`); it refuses without a build whose tests passed (`dist/build-info.json`) and, unless `--allow-warnings`, after Catalogue page warnings. With `--push` it fetches `pages` and builds on the newest release, so releases from two PCs never remove each other. Steps for Copilot in `.github/copilot-instructions.md` (updates keep the bank's test files; try-outs on `next`).
+- The Markdown reader accepts `\|` inside a cell and several intro paragraphs, and names the line and check of an error.
+- github.com: the workflow builds and tests `main` and `next`, and publishes only `main`; Catalogue page warnings show on the run's page.
+- Independent review (separate agent, 10 points, 1 blocker: the tests hard-coded the document's counts and wording, so a new Not built check would have stopped the build), all handled; `docs/specs/catalogue-page.md` section 5.
+- 1,669 Node tests (1,588 in 0.4.0-m3); Chrome checks of the offline file, the site and the single page at 1366 and 390 px.
 
 ## 0.4.1-m3 – 2026-11-28 – Catalogue page
 

@@ -32,7 +32,8 @@ const STATUS = [
 const BUILT = /^(JavaScript|XML parser \(libxml2\)|XSD \(libxml2\)|Schematron|Schematron \+ JS: .+|–)$/;
 
 const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-const cells = line => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
+// table cells: split on | that is not escaped as \|; \| in a cell is a |
+const cells = line => line.trim().replace(/^\|/, '').replace(/(^|[^\\])\|$/, '$1').split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, '|'));
 
 function convert(md) {
   const lines = md.replace(/\r\n?/g, '\n').split('\n');
@@ -47,8 +48,10 @@ function convert(md) {
   const by = /^([A-Z][a-z]{2}) (\d{1,2}), (\d{4}) · @(.+)$/.exec(next() || '');
   if (!by || !MONTHS[by[1]]) throw new Error('the byline (date · @owner) is missing under the title');
   const date = `${by[3]}-${String(MONTHS[by[1]]).padStart(2, '0')}-${by[2].padStart(2, '0')}`;
-  skipBlank();
-  const lead = next().trim();
+  // the intro: every paragraph before the first section
+  const intro = [];
+  while (i < lines.length && !/^## /.test(lines[i])) { if (lines[i].trim()) intro.push(lines[i].trim()); i++; }
+  const lead = intro.join(' ');
 
   const sections = [];
   let sec = null;
@@ -69,12 +72,14 @@ function convert(md) {
     if (!sec) throw new Error(`line ${i + 1}: text before the first section`);
     if ((m = /^### (.+)$/.exec(line))) { i++; sec.blocks.push({ h3: m[1].trim() }); continue; }
     if (line.startsWith('|')) {
-      const rows = [];
-      while (i < lines.length && lines[i].startsWith('|')) rows.push(cells(next()));
-      if (rows.length < 2 || !rows[1].every(c => /^:?-{3,}:?$/.test(c))) throw new Error(`line ${i}: a table without its separator row`);
+      const rows = [], at = [];
+      while (i < lines.length && lines[i].startsWith('|')) { at.push(i + 1); rows.push(cells(next())); }
+      if (rows.length < 2 || !rows[1].every(c => /^:?-{3,}:?$/.test(c))) throw new Error(`line ${at[0]}: a table without its separator row (| --- | --- |) under its header`);
       const head = rows[0], body = rows.slice(2);
-      for (const r of body) if (r.length !== head.length) throw new Error(`table "${head.join(' | ')}": a row has ${r.length} cells instead of ${head.length}`);
-      sec.blocks.push(head[0] === 'ID' && head[head.length - 1] === 'Built in' ? checkTable(head, body) : { table: { head, rows: body } });
+      body.forEach((r, k) => {
+        if (r.length !== head.length) throw new Error(`line ${at[k + 2]}${r[0] ? ` (${r[0]})` : ''}: ${r.length} cells instead of ${head.length} (${head.join(' | ')}); write a | inside a cell as \\|`);
+      });
+      sec.blocks.push(head[0] === 'ID' && head[head.length - 1] === 'Built in' ? checkTable(head, body, at.slice(2)) : { table: { head, rows: body } });
       continue;
     }
     if (/^- \[[ x]\] /.test(line)) {
@@ -104,15 +109,15 @@ function convert(md) {
   };
 }
 
-function checkTable(head, body) {
+function checkTable(head, body, at = []) {
   const col = name => head.indexOf(name);
   const [cId, cCheck, cSev, cCode, cApp, cBuilt] = [col('ID'), Math.max(col('Check'), col('Hint')), col('Sev'), col('Code'), col('In the app'), col('Built in')];
   if ([cId, cCheck, cSev, cApp, cBuilt].some(c => c < 0)) throw new Error(`check table "${head.join(' | ')}": a column is missing`);
-  const rows = body.map(r => {
-    const app = r[cApp], built = r[cBuilt];
+  const rows = body.map((r, k) => {
+    const app = r[cApp], built = r[cBuilt], where = `${at[k] ? `line ${at[k]}, ` : ''}${r[cId]}`;
     const status = (STATUS.find(([re]) => re.test(app)) || [])[1];
-    if (!status) throw new Error(`${r[cId]}: "In the app" does not start with Yes, Off, Built but cannot fire, Covered by or Not built: ${app}`);
-    if (!BUILT.test(built)) throw new Error(`${r[cId]}: unknown "Built in" value: ${built}`);
+    if (!status) throw new Error(`${where}: "In the app" does not start with Yes, Off, Built but cannot fire, Covered by or Not built: ${app}`);
+    if (!BUILT.test(built)) throw new Error(`${where}: unknown "Built in" value: ${built} (JavaScript, XML parser (libxml2), XSD (libxml2), Schematron, Schematron + JS: …, or –)`);
     return { id: r[cId], check: r[cCheck], sev: r[cSev], code: cCode < 0 ? null : r[cCode], app, status, built };
   });
   return { checks: { label: head[cCheck], rows } };

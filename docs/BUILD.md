@@ -28,7 +28,7 @@ The build stops with an error if a test fails, and then writes no `dist/build-in
 4. Open the address shown under Settings › Pages, then About › Technical check: "Runs as: Web server", 10 of 10 checks.
 5. Access: give the service desk team Read access to the repository.
 
-**An update:** delete everything in the folder except `.git`, unzip the new source zip into it, then `git add -A`, `git commit`, `git push`.
+**An update:** remove the tracked files with `git rm -r -q .` (untracked and ignored files stay, among them the bank's test files in `tests/files/bank/`), unzip the new source zip into the folder, then `git add -A`, `git commit`, `git push`. Do not delete the whole folder: the bank's test files exist only there.
 
 ## Publishing without Actions (at work: GitHub Enterprise Server)
 
@@ -42,7 +42,7 @@ node tools/release.js --next --push   # next/index.html: <site>/next/ (to try a 
 
 - Once: Settings › Pages › Deploy from a branch › branch `pages`, folder `/ (root)`.
 - The page is the offline file, opened from the site's address; About says "Runs as: Single web page".
-- `tools/release.js` refuses without a finished build (no `dist/build-info.json`, a build without tests, or another version), adds `.nojekyll`, makes one commit on `pages` without touching the working folder or the current branch, and pushes with `--push`.
+- `tools/release.js` refuses without a finished build (no `dist/build-info.json`, a build without tests, or another version) and, unless `--allow-warnings`, after a build that warned about the Catalogue page. It adds `.nojekyll` and makes one commit on `pages` without touching the working folder or the current branch. With `--push` it fetches `pages` first, builds on the newer of the local and the remote branch (a release from another PC stays), refuses when they have gone apart, and pushes. Never force-push `pages`. An unknown argument (a typo) stops it.
 - The steps for GitHub Copilot are in `.github/copilot-instructions.md`, including the move from the old `release/testing-portal.html`.
 
 **Updating a third-party library** (rare): `lib/libxml2/libxml2-wasm.esm.js` and `lib/saxes/saxes.bundle.js` were made with esbuild from the npm packages in `tools/vendor/node_modules`; `lib/saxon/SaxonJS2N.js` is a copy of the npm package `saxon-js` 2.7.0, unchanged. See `docs/ARCHITECTURE.md`, section 8.

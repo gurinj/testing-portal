@@ -178,6 +178,8 @@ function catalogueView() {
   write(path.join(ROOT, cv.OUT), JSON.stringify(view) + '\n');
   log(`catalogue page: ${view.checks.length} checks, ${view.sections.length} sections (${cv.OUT})`);
   for (const w of warnings) log(`WARNING ${w}`);
+  // on github.com the warnings also show on the run's page
+  if (process.env.GITHUB_ACTIONS === 'true') for (const w of warnings) console.log(`::warning title=Catalogue page::${w.replace(/[\r\n]+/g, ' ')}`);
   return { cv, view, warnings };
 }
 function catalogueTexts({ cv, view }) {

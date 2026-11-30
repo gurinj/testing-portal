@@ -39,8 +39,9 @@ module.exports = async t => {
     const r = catalogue.rules[id], s = (settings.checks || {})[part ? `${id}-${part}` : id] || {};
     return s.severity || (part ? ((r.parts || {})[part] || {}).sev : null) || (part ? null : r.sev);
   };
-  // every contradiction between the check rows of a document and the app: [{ id, what }]
-  function contradictions(list) {
+  // every contradiction between the check rows of a document and the app: ["id: what"]
+  // view: the page data of the same document (parts and the settings they need)
+  function contradictions(list, view) {
     const out = [], bad = (id, what) => out.push(`${id}: ${what}`);
     const ids = list.map(r => r.id);
     for (const id of ids.filter((x, i) => ids.indexOf(x) !== i)) bad(id, 'listed twice');
@@ -69,46 +70,65 @@ module.exports = async t => {
       if (second && !Object.keys(c.parts || {}).some(p => sevOf(r.id, p) === second)) bad(r.id, `no part of the app is reported as ${second}`);
       const code = r.code == null || r.code === '–' ? null : r.code;
       if (r.code !== null && code !== (c.code || null)) bad(r.id, `reason code ${code || '–'} in the document, ${c.code || '–'} in the app`);
+      // "an empty setting switches its check off": Yes, but every part waits for an empty setting
+      const vc = view && view.checks.find(x => x.id === r.id);
+      if (vc && (r.status === 'yes' || r.status === 'silent') && vc.emptySettings) bad(r.id, `"${r.app.split(/[:;,.]/)[0]}" in the document, but every part reads only empty settings (${[...new Set(vc.variants.flatMap(v => v.offKeys))].join(', ')}): it is Off`);
     }
     return out;
   }
+  const check = text => { const d = conv.convert(text); return contradictions(conv.checkRows(d), cv.build({ md: text }).view); };
   const withRow = (after, row) => md.replace(new RegExp(`(\\n\\| ${after.replace('.', '\\.')} \\|[^\\n]*)`), `$1\n${row}`);
+  // an id the document does not use yet, after the last check of stage 4
+  const last4 = rows.filter(r => /^4\.\d+$/.test(r.id)).map(r => r.id).pop();
+  let newId = 90; while (rows.some(r => r.id === `4.${newId}`) || (catalogue.rules[`4.${newId}`])) newId++;
+  newId = `4.${newId}`;
 
   head('catalogue: the document against the app');
   ok(doc.title && /^\d{4}-\d{2}-\d{2}$/.test(doc.date) && doc.owner, 'title, date and owner of the document', `${doc.title} · ${doc.date} · ${doc.owner}`);
   const need = ['flow', ...Array.from({ length: 11 }, (_, i) => `stage-${i}`), 'report', 'scope'];
   const secIds = doc.sections.map(s => s.id);
   ok(need.every(id => secIds.includes(id)), 'the sections the page is made of: flow, stages 0–10, result report, out of scope', secIds.join(' '));
-  const found = contradictions(rows);
+  const { view: view0 } = cv.build();
+  const found = contradictions(rows, view0);
   ok(!found.length, `the document and the app agree on all ${rows.length} checks: every check listed once, status, Built in, severity, parts and reason codes`, found.join('\n       '));
-  ok(rows.length === 147, '147 checks in the document', rows.length);
 
-  // what a change of the Markdown does
+  // what a change of the Markdown does (the rows changed here exist in the document of 2026-11-28; skipped when they are gone)
   const sevChanged = md.replace(/\n\| 4\.28 \| ([^|]*)\| E \|/, '\n| 4.28 | $1| W |');
-  ok(sevChanged !== md && contradictions(conv.checkRows(conv.convert(sevChanged))).some(x => /^4\.28: severity W in the document, E in the app/.test(x)), 'a severity the app does not report stops the build');
-  const yesNew = withRow('4.40', '| 4.41 | A check the app does not have | W | – | Yes | Schematron |');
-  ok(contradictions(conv.checkRows(conv.convert(yesNew))).some(x => /^4\.41: "Yes" in the document, but the app has no such check/.test(x)), 'a new check marked Yes that the app does not have stops the build');
-  const nbNew = withRow('4.40', '| 4.41 | A check for later | W | – | Not built: needs the bank\'s confirmation | – |');
-  ok(nbNew !== md && !contradictions(conv.checkRows(conv.convert(nbNew))).length, 'a new check marked Not built is fine');
+  if (sevChanged !== md) ok(check(sevChanged).some(x => /^4\.28: severity W in the document, E in the app/.test(x)), 'a severity the app does not report stops the build');
+  const yesNew = withRow(last4, `| ${newId} | A check the app does not have | W | – | Yes | Schematron |`);
+  ok(check(yesNew).some(x => x.startsWith(`${newId}: "Yes" in the document, but the app has no such check`)), 'a new check marked Yes that the app does not have stops the build');
+  const nbNew = withRow(last4, `| ${newId} | A check for later | W | – | Not built: needs the bank's confirmation | – |`);
+  ok(nbNew !== md && !check(nbNew).length, 'a new check marked Not built is fine');
   const statusBad = md.replace(/\n\| 5\.9 \| ([^|]*\|[^|]*\|[^|]*\|) Not built: needs the licensed BIC directory \| – \|/, '\n| 5.9 | $1 Yes | Schematron |');
-  ok(statusBad !== md && contradictions(conv.checkRows(conv.convert(statusBad))).some(x => /^5\.9: "Yes" in the document, but the app does not build it/.test(x)), 'a check the app does not build, marked Yes, stops the build');
+  if (statusBad !== md) ok(check(statusBad).some(x => /^5\.9: "Yes" in the document, but the app does not build it/.test(x)), 'a check the app does not build, marked Yes, stops the build');
+  const offToYes = md.replace(/\n\| 6\.5 \| ([^|]*\|[^|]*\|[^|]*\|) Off: no limits set yet \|/, '\n| 6.5 | $1 Yes |');
+  if (offToYes !== md) ok(check(offToYes).some(x => /^6\.5: "Yes" in the document, but every part reads only empty settings/.test(x)), 'Yes for a check whose settings are all empty (6.5) stops the build');
 
   head('catalogue: the page data (tools/catalogue-view.js)');
   const { view, warnings } = cv.build();
   for (const w of warnings) console.log(`  WARN ${w}`);
-  ok(true, warnings.length ? `config/catalogue-page.json: ${warnings.length} warning(s) above, the build goes on` : 'every entry of config/catalogue-page.json matches the document');
-  ok(JSON.stringify(view.sections.map(s => s.id)) === JSON.stringify(['overview', ...Array.from({ length: 11 }, (_, i) => `stage-${i}`), 'scope', 'countries']),
-    'the page: Overview, stages 0–10, out of scope, countries', view.sections.map(s => s.id).join(' '));
+  ok(true, warnings.length ? `config/catalogue-page.json: ${warnings.length} warning(s) above; the build goes on, tools/release.js asks first` : 'every entry of config/catalogue-page.json matches the document');
+  const ids = view.sections.map(s => s.id);
+  const order = ['overview', ...Array.from({ length: 11 }, (_, i) => `stage-${i}`), 'scope', 'countries'];
+  ok(order.every((id, i) => ids.indexOf(id) >= 0 && (i === 0 || ids.indexOf(id) > ids.indexOf(order[i - 1]))) && ids[ids.length - 1] === 'countries' && !ids.some(id => ['decisions', 'open', 'sources'].includes(id)),
+    'the page: Overview, stages 0–10, out of scope, countries (a new section of the document before the countries); not decisions, open points, sources', ids.join(' '));
   const pageText = JSON.stringify(view.sections);
-  const offPage = [['open points', /Confirm per country whether CMIplus accepts files partially/], ['decisions after confirmation', /Warning instead of error: a payment between two accounts/], ['sources', /Testing Portal source, commit/],
-    ['stage 8 categories', /Typical checks/], ['illustrative country examples', /Illustrative examples|prefix-number\/bank code/], ['the counts of the intro', /Of the 145 checks|Updated on 28 Nov 2026/],
-    ['stage 6 design note', /separate module from the ISO rules/], ['PART status', /"PART"|PART status|accepts partially|partially or rejects/], ['pain.002 XML and translations', /pain\.002-like XML|translation catalogue/]];
-  const leaked = offPage.filter(([, re]) => re.test(pageText)).map(([w]) => w);
-  ok(!leaked.length, 'off the page (in the repository only): open points, decisions, sources, stage 8 categories and examples, intro counts, stage 6 note, PART, pain.002 XML, translations', leaked.join(', '));
-  ok(/What the statuses mean/.test(pageText) && /"ACTC","ACWC","RJCT"/.test(pageText) && /In the app an error anywhere in a block rejects the block/.test(pageText), 'Overview: the validation flow and what ACTC, ACWC and RJCT mean');
-  ok(/In the app a transaction gets the first type that applies/.test(pageText) && /Checks 7\.8 and 7\.18 are warnings/.test(pageText) && /In the app the country packs are still empty/.test(pageText),
-    'stage notes: the order of the payment types, unstructured addresses, no country rules yet');
-  ok(view.checks.length === rows.length && view.checks.every((c, i) => c.id === rows[i].id), 'every check of the document, in its order');
+  // the parts config/catalogue-page.json keeps off, as worded on 2026-11-28; when an entry warns, its text is on the page and only the warning says so
+  if (!warnings.length) {
+    const offPage = [['open points', /Confirm per country whether CMIplus accepts files partially/], ['decisions after confirmation', /Warning instead of error: a payment between two accounts|Decisions made since/], ['sources', /Testing Portal source, commit/],
+      ['stage 8 categories', /Typical checks/], ['illustrative country examples', /Illustrative examples|prefix-number\/bank code|The country list itself needs confirming/], ['the counts of the intro', /Of the 145 checks|Updated on 28 Nov 2026/],
+      ['stage 6 design note', /separate module from the ISO rules/], ['PART status', /"PART"|PART status|accepts partially|partially or rejects/], ['pain.002 XML and translations', /pain\.002-like XML|translation catalogue/]];
+    const leaked = offPage.filter(([, re]) => re.test(pageText)).map(([w]) => w);
+    ok(!leaked.length, 'off the page (in the repository only): open points, decisions, sources, stage 8 categories and examples, intro counts, stage 6 note, PART, pain.002 XML, translations', leaked.join(', '));
+  }
+  const sec = id => view.sections.find(s => s.id === id) || { blocks: [] };
+  const statusTable = sec('overview').blocks.find(b => b.table && b.table.head.includes('ACTC'));
+  ok(sec('overview').blocks.some(b => b.table && b.table.head[0] === 'Stage') && statusTable && statusTable.table.head.includes('RJCT') && !statusTable.table.head.includes('PART'), 'Overview: the validation flow and what ACTC, ACWC and RJCT mean (no PART)');
+  ok(sec('stage-3').blocks.some(b => b.ol) && sec('stage-7').blocks.some(b => b.p != null) && sec('stage-8').blocks.some(b => b.p != null) && !sec('stage-8').blocks.some(b => b.table),
+    'stage notes: the order of the payment types (stage 3), stage 7 and stage 8 without its tables');
+  ok(view.checks.length === rows.length && view.checks.every((c, i) => c.id === rows[i].id), `every check of the document, in its order (${rows.length})`);
+  const waiting = view.checks.filter(c => c.emptySettings).map(c => c.id);
+  ok(waiting.length && waiting.every(id => view.checks.find(c => c.id === id).status === 'off'), 'checks off because their settings are empty are Off in the document', waiting.join(' '));
   const noParts = view.checks.filter(c => ['yes', 'off', 'silent'].includes(c.status) && !(c.variants || []).length).map(c => c.id);
   const noRule = view.checks.filter(c => c.stage > 2).flatMap(c => (c.variants || []).filter(v => !(v.asserts || []).length).map(v => v.key));
   ok(!noParts.length && !noRule.length, 'every check that is built has its parts, and every part of stages 3–10 its Schematron rule', `${noParts.join(' ')} | ${noRule.join(' ')}`);
@@ -127,7 +147,11 @@ module.exports = async t => {
   const cat2 = cv.withCheckTexts(catalogue, wv);
   ok(/^Reworded: /.test(wv.checks.find(c => c.id === '4.28').check) && /^Reworded: /.test(cat2.rules['4.28'].check) && cat2.rules['4.27'].check === cv.plainText(view.checks.find(c => c.id === '4.27').check),
     'a changed wording flows to the page and to the "Check" line of the findings');
-  ok(cv.build({ md: nbNew }).view.checks.some(c => c.id === '4.41' && c.status === 'notbuilt'), 'a new Not built check is on the page');
+  ok(cv.build({ md: nbNew }).view.checks.some(c => c.id === newId && c.status === 'notbuilt'), 'a new Not built check is on the page');
+  const glossary = cv.build({ md: md.replace('\n## Out of scope', '\n## Glossary\n\nA new section.\n\n## Out of scope') });
+  ok(glossary.view.sections.some(s => s.id === 'glossary') && glossary.warnings.some(w => /new section "Glossary"/.test(w)), 'a new section of the document is on the page, with a warning');
+  const reworded = cv.build({ md: md.replace('Keep these rules in a separate module', 'Keep the guideline rules in a separate module') });
+  ok(reworded.warnings.some(w => /stage-6/.test(w) && /matches nothing/.test(w)), 'off-page text that was reworded: a warning names the entry');
   ok(cv.plainText('[EPC](https://x.y/z) `Ctry` **must**') === 'EPC Ctry must', 'check texts for the findings: links, code and bold as plain text');
   const site = path.join(ROOT, 'dist/site/config/catalogue.json');
   if (fs.existsSync(site)) {
@@ -148,13 +172,15 @@ module.exports = async t => {
     C.setData(view);
     const html = C.render();
     const cards = html.match(/<li class="find catcard (yes|off|silent|covered|notbuilt)[ "]/g) || [];
-    ok(cards.length === 147, `a card per check (${cards.length})`);
+    ok(cards.length === rows.length, `a card per check (${cards.length})`);
     const count = st => cards.filter(x => x.includes(`catcard ${st}`)).length;
-    ok(count('yes') === 120 && count('off') === 15 && count('covered') === 4 && count('notbuilt') === 7 && count('silent') === 1, 'with the built-in settings: 120 run, 15 off, 4 covered, 7 not built, 1 cannot fire',
-      ['yes', 'off', 'covered', 'notbuilt', 'silent'].map(s => `${s} ${count(s)}`).join(', '));
-    ok(/<b>147<\/b><span>checks<\/span>/.test(html) && /<b>120<\/b><span>run<\/span>/.test(html), 'tiles with the counts');
+    const want = st => rows.filter(r => r.status === st).length;
+    const ST = ['yes', 'off', 'covered', 'notbuilt', 'silent'];
+    ok(ST.every(s => count(s) === want(s)), 'with the built-in settings each check has the document\'s status', ST.map(s => `${s} ${count(s)}/${want(s)}`).join(', '));
+    ok(html.includes(`<b>${rows.length}</b><span>checks</span>`) && html.includes(`<b>${want('yes')}</b><span>run</span>`) && html.includes(`<b>${want('notbuilt')}</b><span>not built</span>`), 'tiles with the counts');
     const links = (html.match(/<a (?:class="sn" )?href="#catalogue\/([a-z0-9-]+)" data-act="cat-go"/g) || []).length;
-    ok(links === 14 && /id="catnav"/.test(html) && /id="cq"/.test(html) && /data-act="cat-panel"/.test(html), 'submenu: Overview, stages 0–10, Out of scope, Countries, search and Filters', links);
+    ok(links === view.sections.length && /id="catnav"/.test(html) && /id="cq"/.test(html) && /data-act="cat-panel"/.test(html), 'submenu: a link per section (Overview, stages 0–10, Out of scope, Countries), search and Filters', links);
+    ok(!/<button class="fhead"[^>]*>(?:(?!<\/button>)[^])*<a /.test(html), 'no link inside a card\'s head (7.23 has one in its text)');
     ok(view.checks.every(c => html.includes(`id="c-${c.id}"`)) && view.sections.every(s => html.includes(`id="cat-${s.id}"`)), 'every check and section has its place in the page (#catalogue/4.28, #catalogue/stage-4)');
     ok(!/href="#(?!about"|catalogue[/"])/.test(html.replace(/href="https:[^"]+"/g, '')), 'no other #addresses in the page');
     ok(/data-g="built" data-v="schjs"[^>]*>Schematron \+ JS <b>\d+<\/b>/.test(html) && /data-g="fix" data-v="stop"/.test(html) && /data-g="sev" data-v="W"/.test(html) && /data-g="st" data-v="notbuilt"/.test(html), 'filters: in the app, severity, built in, fix');
@@ -178,17 +204,28 @@ module.exports = async t => {
     const F = (o = {}) => ({ st: new Set(o.st || []), sev: new Set(o.sev || []), built: new Set(o.built || []), fix: new Set(o.fix || []), q: o.q || '' });
     const L = new Map(view.checks.map(c => [c.id, C.live(c, settings)]));
     const hits = f => view.checks.filter(c => C.matches(c, L.get(c.id), f)).map(c => c.id);
-    ok(hits(F({ built: ['js'] })).length === 9 && hits(F({ built: ['js'], sev: ['W'] })).length === 0 && hits(F({ built: ['js', 'parser'] })).length === 11, 'filters: several values in a group add up, groups narrow each other');
-    ok(hits(F({ q: 'tpibanproblem' })).join(' ') === '4.18 5.6' && hits(F({ q: 'creditor iban' })).length > 0 && hits(F({ q: 'creationdatemaxage' })).includes('4.2'), 'search: text, function names, settings', hits(F({ q: 'tpibanproblem' })).join(' '));
-    ok(hits(F({ fix: ['stop'] })).every(id => /^[01]\./.test(id)) && hits(F({ st: ['notbuilt'] })).length === 7 && hits(F({ built: ['none'] })).length === 11, 'filters: fix type, status, no Built in');
+    const builtAs = (...b) => rows.filter(r => b.includes(r.built.split(': ')[0])).length;
+    const js = hits(F({ built: ['js'] })), jsParser = hits(F({ built: ['js', 'parser'] })), jsE = hits(F({ built: ['js'], sev: ['E'] }));
+    ok(js.length === builtAs('JavaScript') && jsParser.length === builtAs('JavaScript', 'XML parser (libxml2)') && jsE.every(id => js.includes(id) && L.get(id).sevs.includes('E')) && jsE.length < jsParser.length,
+      'filters: several values in a group add up, groups narrow each other', `${js.length} ${jsParser.length} ${jsE.length}`);
+    ok(hits(F({ q: 'tpibanproblem' })).join(' ') === view.checks.filter(c => (c.variants || []).some(v => v.fns.includes('tpIbanProblem'))).map(c => c.id).join(' ') && hits(F({ q: 'creditor iban' })).length > 0 && hits(F({ q: 'creationdatemaxage' })).includes('4.2'),
+      'search: text, function names, settings', hits(F({ q: 'tpibanproblem' })).join(' '));
+    ok(hits(F({ fix: ['stop'] })).every(id => /^[01]\./.test(id)) && hits(F({ st: ['notbuilt'] })).length === rows.filter(r => r.status === 'notbuilt').length && hits(F({ built: ['none'] })).length === builtAs('–'), 'filters: fix type, status, no Built in');
+
+    // a settings file that sets a limit: 6.5 runs; one that empties the maximum age: 4.2-age waits
+    const st2 = { ...settings, limits: { ...settings.limits, maxBlocksPerFile: 50, creationDateMaxAge: null } };
+    const L65 = C.live(C.byId('6.5'), st2), b42 = C.cardBody(C.byId('4.2'), { st: st2 });
+    ok(C.live(C.byId('6.5'), settings).status === 'off' && L65.status === 'yes' && L65.parts.filter(p => !p.idle).length === 1, 'a check off because its settings are empty runs once a settings file sets one (6.5)');
+    ok(/cvar off" id="cv-4\.2-age"/.test(b42) && /Finds nothing while this setting is empty: <span class="code">limits\.creationDateMaxAge/.test(b42) && C.live(C.byId('4.2'), st2).status === 'yes', 'a part whose setting is emptied finds nothing; the check still runs with its other part');
 
     // a settings file loaded for this session: 5.1 switched off, 9.3 an error
     TP.validation.engines.settings = { ...settings, checks: { ...settings.checks, '5.1': { enabled: false }, '9.3': { severity: 'E' } } };
     TP.validation.engines.settingsSource = { kind: 'session', name: 'strict.json' };
     const h2 = C.render();
     ok(/<li class="find catcard off[^"]*" id="c-5\.1"/.test(h2) && /atag off">Off<\/span><span class="atag yes was">Runs/.test(C.cardBody(C.byId('5.1'))), 'a check switched off by the settings in use is Off, with the catalogue\'s status crossed out');
+    const offNow = rows.filter(r => r.status === 'off').length + 1;
     const card93 = h2.slice(h2.indexOf('id="c-9.3"'), h2.indexOf('</li>', h2.indexOf('id="c-9.3"')));
-    ok(/<span class="sev E"/.test(card93) && h2.includes('<b>strict.json</b>, loaded for this session') && /<b>16<\/b><span>off<\/span>/.test(h2), 'severity, name of the settings file and counts follow the settings in use');
+    ok(/<span class="sev E"/.test(card93) && h2.includes('<b>strict.json</b>, loaded for this session') && h2.includes(`<b>${offNow}</b><span>off</span>`), 'severity, name of the settings file and counts follow the settings in use');
     ok(C.inline('[x](javascript:alert(1)) <b>') === '[x](javascript:alert(1)) &lt;b&gt;' && C.inline('`a` **b**') === '<span class="code">a</span> <b>b</b>', 'only https links become links; text is escaped');
     C.setData(null);
     ok(/Loading the catalogue/.test(C.render()), 'before the data file is read the page says it is loading');

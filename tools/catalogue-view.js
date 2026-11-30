@@ -324,12 +324,22 @@ function applyPage(doc, cfg, warn) {
 /* ---------- build ---------- */
 const PAGE_CFG = 'config/catalogue-page.json';
 
+/*
+ * "An empty setting switches its check off" (catalogue, decisions). offKeys of a part: the
+ * settings it reads that are empty (null, '', [] or {}) in config/settings.json; a part whose
+ * offKeys are all still empty finds nothing (6.5, 7.12, 10.9 …). The page applies the same rule
+ * to the settings in use (js/ui/catalogue.js isOff), so a settings file that fills one shows it running.
+ */
+const isEmpty = x => x == null || x === '' || (Array.isArray(x) && !x.length) || (typeof x === 'object' && !Array.isArray(x) && !Object.keys(x).some(k => !k.startsWith('_')));
+const emptyKeys = (v, st) => v.keys.filter(k => k !== 'app.maxFileMB' && isEmpty(getPath(st, k)));
+
 function build({ md } = {}) {
   const warnings = [];
   const warn = w => warnings.push(w);
   const app = json('config/app.json');
   const cat = json('config/catalogue.json');
   const fixes = json('config/fixes.json').fixes;
+  const settings = json('config/settings.json');
   const cfg = json(PAGE_CFG);
   const doc = conv.convert(md != null ? md : rd(conv.SOURCE));
 
@@ -346,7 +356,12 @@ function build({ md } = {}) {
         if (r) {
           c.appTitle = r.title || null;
           if (r.coveredBy) c.coveredBy = r.coveredBy;
-          if (built) c.variants = variantsOf(row.id, r, fixes);
+          if (built) {
+            c.variants = variantsOf(row.id, r, fixes);
+            for (const v of c.variants) { const e = emptyKeys(v, settings); if (e.length) v.offKeys = e; }
+            // off because every part waits for a setting: runs once one is set
+            if (c.variants.every(v => v.offKeys)) c.emptySettings = true;
+          }
           if (s.stage <= 2) { const im = JS_IMPL[row.id] || JS_IMPL[s.stage]; if (im) c.impl = im.how; }
         }
         if (cat.notImplemented && cat.notImplemented[row.id]) c.notBuiltWhy = cat.notImplemented[row.id];
@@ -392,4 +407,4 @@ if (require.main === module) {
   for (const w of warnings) console.log(`WARNING ${w}`);
 }
 
-module.exports = { build, checkTexts, withCheckTexts, plainText, OUT, PAGE_CFG };
+module.exports = { build, checkTexts, withCheckTexts, plainText, isEmpty, OUT, PAGE_CFG };
