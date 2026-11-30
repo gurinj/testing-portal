@@ -13,8 +13,9 @@
 - **Publishing without Actions** (work): `node tools/release.js [--next] [--push]` puts the single file on the branch `pages` (`index.html`, or `next/index.html`, with `.nojekyll`); it refuses without a build whose tests passed (`dist/build-info.json`) and, unless `--allow-warnings`, after Catalogue page warnings. With `--push` it fetches `pages` and builds on the newest release, so releases from two PCs never remove each other. Steps for Copilot in `.github/copilot-instructions.md` (updates keep the bank's test files; try-outs on `next`).
 - The Markdown reader accepts `\|` inside a cell and several intro paragraphs, and names the line and check of an error.
 - github.com: the workflow builds and tests `main` and `next`, and publishes only `main`; Catalogue page warnings show on the run's page.
+- Catalogue page drawn before the app has read its settings (on the site, the first seconds): it shows the catalogue's status for every check and says the settings are loading, then draws again with them (found on the published site after the merge: 34 checks were briefly shown as Off).
 - Independent review (separate agent, 10 points, 1 blocker: the tests hard-coded the document's counts and wording, so a new Not built check would have stopped the build), all handled; `docs/specs/catalogue-page.md` section 5.
-- 1,669 Node tests (1,588 in 0.4.0-m3); Chrome checks of the offline file, the site and the single page at 1366 and 390 px.
+- 1,670 Node tests (1,588 in 0.4.0-m3); Chrome checks of the offline file, the site and the single page at 1366 and 390 px.
 
 ## 0.4.1-m3 – 2026-11-28 – Catalogue page
 

@@ -75,7 +75,8 @@
   }
 
   const engines = () => (TP.validation && TP.validation.engines) || {};
-  const settingsInUse = () => engines().settings || {};
+  // null until the app has read its settings (the page can be drawn before): then the document's status is shown
+  const settingsInUse = () => engines().settings || null;
   const sourceInUse = () => engines().settingsSource || { kind: 'built-in' };
 
   /* severity cell of the catalogue: "E", "E/W", "E (age W)", "E (W without service level)" */
@@ -108,13 +109,13 @@
   /* a check with the settings st: parts with their severity, code and on/off; status, severities, fix kinds */
   function live(c, st) {
     const parts = (c.variants || []).map(v => {
-      const o = overrideOf(st, c, v);
+      const o = st ? overrideOf(st, c, v) : null;
       const changed = !!(o && (o.severity || o.enabled === false || o.code !== undefined));
-      return { v, sev: (o && o.severity) || v.sev, code: o && o.code !== undefined ? (o.code || null) : v.code, on: !(o && o.enabled === false), idle: waits(v, st), changed, o: changed ? o : null };
+      return { v, sev: (o && o.severity) || v.sev, code: o && o.code !== undefined ? (o.code || null) : v.code, on: !(o && o.enabled === false), idle: st ? waits(v, st) : false, changed, o: changed ? o : null };
     });
     let status = c.status;
     // off in the catalogue because its settings are empty, and a value is set now: it runs
-    if (status === 'off' && c.emptySettings && parts.some(p => p.on && !p.idle)) status = 'yes';
+    if (st && status === 'off' && c.emptySettings && parts.some(p => p.on && !p.idle)) status = 'yes';
     if ((status === 'yes' || status === 'silent') && parts.length && parts.every(p => !p.on || p.idle)) status = 'off';
     const doc = sevParse(c.sev);
     const onParts = parts.filter(p => p.on);
@@ -186,12 +187,12 @@
 
   /* ---------------- a card's body (also the rule pop-up) ---------------- */
   const kvList = rows => `<dl class="kv2">${rows.map(([k, x, full]) => `<div class="${full ? 'full' : ''}"><dt>${k}</dt><dd>${x}</dd></div>`).join('')}</dl>`;
-  const valueOf = (st, k) => (k === 'app.maxFileMB' ? `${(engines().config || {}).maxFileMB || 20} MB` : showValue(getPath(st, k)));
+  const valueOf = (st, k) => (k === 'app.maxFileMB' ? `${(engines().config || {}).maxFileMB || 20} MB` : !st ? '(the settings are still loading)' : showValue(getPath(st, k)));
 
   function partBlock(c, P, L, opts) {
     const v = P.v, multi = L.parts.length > 1, rows = [];
     const sevNow = P.on ? `${sevDot(P.sev, true)} ${SEVW[P.sev]}` : '<span class="atag off">Off</span>';
-    const emptyNow = P.on && P.idle ? v.keys.filter(k => k !== 'app.maxFileMB' && isEmpty(getPath(opts.st, k))) : [];
+    const emptyNow = P.on && P.idle && opts.st ? v.keys.filter(k => k !== 'app.maxFileMB' && isEmpty(getPath(opts.st, k))) : [];
     const idle = emptyNow.length ? `<span class="setnote">${ic('info', 16)}<span>Finds nothing while ${emptyNow.length > 1 ? 'these settings are' : 'this setting is'} empty: ${emptyNow.map(k => `<span class="code">${esc(k)}</span>`).join(', ')}.</span></span>` : '';
     if (multi) rows.push(['Finding title in the report', esc(v.title || '–'), true]);
     rows.push([opts.popup ? 'Severity and code in this run' : 'Severity and code in the app', `${sevNow} · ${v.code || P.code ? `<span class="code">${esc(P.code || '–')}</span>` : '<span class="muted">no reason code</span>'}`
@@ -364,7 +365,7 @@
         ${tile('', 'checks', n.all)}${tile('yes', 'run', n.yes)}${tile('off', 'off', n.off)}${tile('silent', 'cannot fire', n.silent)}${tile('covered', 'covered by others', n.covered)}${tile('notbuilt', 'not built', n.notbuilt)}
       </div>
       <p class="catsrc">${ic('info', 18)}<span>Catalogue of ${esc(dateLabel(data.date))} (${esc(data.owner)}), app version ${esc(data.version)}${n.app ? `; ${n.app} checks are added in the app` : ''}.
-        Severity, code and on/off follow the settings in use: ${src.kind === 'session' ? `<b>${esc(src.name)}</b>, loaded for this session` : 'the built-in settings'}. A country may change them in its file. <a class="link" href="#about">About › Settings</a></span></p>
+        ${st ? `Severity, code and on/off follow the settings in use: ${src.kind === 'session' ? `<b>${esc(src.name)}</b>, loaded for this session` : 'the built-in settings'}. A country may change them in its file.` : 'The settings are still loading: until then the page shows what the catalogue says.'} <a class="link" href="#about">About › Settings</a></span></p>
       ${submenu()}
       <p class="catnone" id="cnone" hidden>No checks match these filters.</p>
       ${data.sections.map(section).join('\n')}
@@ -501,9 +502,15 @@
       load().then(again, again);
       return;
     }
-    // opened before the settings were read: show their changes once they are
-    if (!settingsInUse().checks && TP.app && TP.app.enginesReady) {
-      TP.app.enginesReady.finally(() => { if (TP.app.state.screen === 'catalogue' && settingsInUse().checks) TP.app.render(); });
+    // opened before the settings were read: draw the page again as soon as they are (they come before the engines)
+    if (!settingsInUse()) {
+      let tries = 0;
+      const check = () => {
+        if (!TP.app || TP.app.state.screen !== 'catalogue') return;
+        if (settingsInUse()) TP.app.render();
+        else if (tries++ < 300) setTimeout(check, 100);
+      };
+      setTimeout(check, 100);
     }
     const q = document.getElementById('cq');
     if (q) {

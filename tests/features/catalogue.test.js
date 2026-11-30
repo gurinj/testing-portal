@@ -227,6 +227,13 @@ module.exports = async t => {
     const card93 = h2.slice(h2.indexOf('id="c-9.3"'), h2.indexOf('</li>', h2.indexOf('id="c-9.3"')));
     ok(/<span class="sev E"/.test(card93) && h2.includes('<b>strict.json</b>, loaded for this session') && h2.includes(`<b>${offNow}</b><span>off</span>`), 'severity, name of the settings file and counts follow the settings in use');
     ok(C.inline('[x](javascript:alert(1)) <b>') === '[x](javascript:alert(1)) &lt;b&gt;' && C.inline('`a` **b**') === '<span class="code">a</span> <b>b</b>', 'only https links become links; text is escaped');
+    // drawn before the app has read its settings: the document's status, not "Off" for every check that reads a setting
+    TP.validation = { engines: { config: app } };
+    const h0 = C.render();
+    const cards0 = h0.match(/<li class="find catcard (yes|off|silent|covered|notbuilt)[ "]/g) || [];
+    const ST0 = ['yes', 'off', 'covered', 'notbuilt', 'silent'];
+    ok(ST0.every(s => cards0.filter(x => x.includes(`catcard ${s}`)).length === rows.filter(r => r.status === s).length) && /The settings are still loading/.test(h0) && /still loading/.test(C.cardBody(C.byId('4.2'))),
+      'before the settings are read: the document\'s status for every check, and a note that the settings are loading');
     C.setData(null);
     ok(/Loading the catalogue/.test(C.render()), 'before the data file is read the page says it is loading');
   } finally {
