@@ -15,7 +15,7 @@ Also owned: the lines of your stages in `config/catalogue.json` (one line per ch
 
 1. `docs/specs/M2.md`: section 2 (payment types), 3 (settings), 4 (the table of your stages: this is what you build), 5 (conventions).
 2. `docs/RULES.md`: conventions and the **performance rules (mandatory)**.
-3. `docs/reference/validation-catalogue-2026-11-18.md`: the catalogue text of your stages (the user confirmed it).
+3. The catalogue text of your stages as the user confirmed it on 2026-11-18: `docs/reference/validation-catalogue-2026-11-18.md`, removed on 2026-11-30 and kept in the history at [commit 89fd55c](https://github.com/gurinj/testing-portal/blob/89fd55cc949823855ecaaf4d0d2e9c489db0ca8f/docs/reference/validation-catalogue-2026-11-18.md). The current catalogue is `docs/reference/validation-catalogue.md`.
 4. The existing rule files in `rules/stages/` (style, comments, `.03`/`.09` handling) and the functions in `js/validation/functions/` (headers list what the rules can call: `js:tpSetting`, `js:tpAllowed`, `js:tpIn`, `js:tpCountry`, `js:tpToday`, `js:tpShiftToday`, `js:tpPaymentType`, `js:tpBlockType`, `js:tpCharsetFor`, `js:tpBadChars`, `js:tpTranslitChars`, `js:tpHasControl`, `js:tpIbanProblem`, `js:tpIbanUsed`, `js:tpBicCountryValid`, `js:tpLeiValid`, `js:tpRfValid`, `js:tpClearingProblem`, `js:tpNonBusinessDay`, `js:tpLimit`, `js:tpMissing`, `js:tpPresent`, `js:tpOccurs`, `js:tpCcyDecimals`).
 5. `config/settings.json` and `config/countries/*.json`: the settings your rules read.
 
