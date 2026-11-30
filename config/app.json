@@ -1,7 +1,7 @@
 {
   "name": "Testing Portal",
-  "version": "0.4.1-m3",
-  "milestone": "M3 fix the errors, runs and comparison, email",
+  "version": "0.4.2-m3",
+  "milestone": "M3 fix the errors, runs and comparison, email, catalogue",
   "rulesDate": "2026-11-18",
   "rulesStatus": "draft",
   "maxFileMB": 20,

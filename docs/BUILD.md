@@ -6,20 +6,21 @@ Needs Node.js 18 or newer. Nothing is downloaded: the build tools are in `tools/
 node tools/build.js             # compile rules, run tests, build dist/
 node tools/build.js --no-tests  # the same without the tests
 node tests/run-tests.js         # only the tests (needs a build first)
-node tools/update-catalogue.js  # Catalogue page: docs/reference/validation-catalogue.md → config/catalogue-doc.json
+node tools/release.js --push    # publish without GitHub Actions (at work), see below
 ```
 
-**A new version of the catalogue document:** export it as Markdown (the document's Export menu), save it as `docs/reference/validation-catalogue.md`, run `node tools/update-catalogue.js`, then build. The tests fail if `config/catalogue-doc.json` is not the current conversion or if its checks differ from `config/catalogue.json`.
+**The Catalogue page** is made by every build from `docs/reference/validation-catalogue.md` (`tools/catalogue-view.js` → `config/catalogue-view.json`, not in git). To change it, edit the Markdown or save a new Markdown export of the catalogue document over it, and push; nothing else to run. Wording flows through to the page and to the "Check" line of the findings. The build stops if the document contradicts the app (status, Built in, severity, reason code); a new check marked "Not built" or "Covered by" is fine. `config/catalogue-page.json` keeps parts of the document off the page (open points, decisions, sources, …); `[build] WARNING` lines say when one of its entries no longer matches the document. `node tools/update-catalogue.js` only reads the Markdown and prints what it found (a quick check while editing).
 
 Output:
-- `dist/site/` – the separate files, for GitHub Pages later or `python -m http.server`.
-- `dist/testing-portal.html` – the same app as one file, for offline use.
+- `dist/site/` – the separate files, for GitHub Pages or `python -m http.server`.
+- `dist/testing-portal.html` – the same app as one file, for offline use, and the page `tools/release.js` publishes.
+- `dist/build-info.json` – version and time of a build whose tests passed.
 
-The build stops with an error if a test fails.
+The build stops with an error if a test fails, and then writes no `dist/build-info.json`.
 
-## Publishing on GitHub Pages
+## Publishing on GitHub Pages (github.com, with Actions)
 
-`.github/workflows/build-and-deploy.yml` runs the same build on every push to `main` and publishes `dist/site/` to GitHub Pages if the tests pass (about 5 minutes).
+`.github/workflows/build-and-deploy.yml` runs the same build on every push to `main` and `next`. It publishes `dist/site/` to GitHub Pages only from `main`, and only if the tests pass (about 5 minutes). A push to `next` is a try-out: the run's offline file is under Artifacts (`testing-portal-offline-next`), the site does not change.
 
 1. Repository `testing-portal` in the organisation, **private** (only the people given access can open the site) or internal (everyone in the enterprise).
 2. Push the source folder to `main` (`.gitattributes` keeps every file as it is; `.gitignore` keeps `dist/` and `tests/files/bank/` out). Check that `tools/vendor/node_modules` is committed (about 640 files): a global gitignore can leave it out, then `git add -f tools/vendor/node_modules`.
@@ -28,5 +29,20 @@ The build stops with an error if a test fails.
 5. Access: give the service desk team Read access to the repository.
 
 **An update:** delete everything in the folder except `.git`, unzip the new source zip into it, then `git add -A`, `git commit`, `git push`.
+
+## Publishing without Actions (at work: GitHub Enterprise Server)
+
+Where Actions are not allowed, the build runs on a PC (Node.js 18 or newer, git) and `tools/release.js` puts the single file on the branch `pages`:
+
+```
+node tools/build.js
+node tools/release.js --push          # index.html of the branch pages: <site>/
+node tools/release.js --next --push   # next/index.html: <site>/next/ (to try a version first)
+```
+
+- Once: Settings › Pages › Deploy from a branch › branch `pages`, folder `/ (root)`.
+- The page is the offline file, opened from the site's address; About says "Runs as: Single web page".
+- `tools/release.js` refuses without a finished build (no `dist/build-info.json`, a build without tests, or another version), adds `.nojekyll`, makes one commit on `pages` without touching the working folder or the current branch, and pushes with `--push`.
+- The steps for GitHub Copilot are in `.github/copilot-instructions.md`, including the move from the old `release/testing-portal.html`.
 
 **Updating a third-party library** (rare): `lib/libxml2/libxml2-wasm.esm.js` and `lib/saxes/saxes.bundle.js` were made with esbuild from the npm packages in `tools/vendor/node_modules`; `lib/saxon/SaxonJS2N.js` is a copy of the npm package `saxon-js` 2.7.0, unchanged. See `docs/ARCHITECTURE.md`, section 8.

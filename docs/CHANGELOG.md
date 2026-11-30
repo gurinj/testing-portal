@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.2-m3 – 2026-11-30 – Catalogue page from the Markdown, rule pop-up, publishing at work
+
+- **Catalogue page made by every build** from `docs/reference/validation-catalogue.md` (`tools/catalogue-view.js` → `config/catalogue-view.json`, not in git; `config/catalogue-doc.json` and running `tools/update-catalogue.js` by hand are gone). Edit the Markdown and push: wording flows to the page and to the "Check" line of the findings; a status, Built in, severity or reason code that contradicts the app stops the build; a new check marked "Not built" or "Covered by" is fine.
+- **What is on the page:** Overview (validation flow, what ACTC, ACWC and RJCT mean), stages 0–10 with their checks and notes, stage 8 without country rules yet, what the app does not check, the 11 countries (currency, SEPA, versions, IBAN length, character set). Off the page, kept in the repository: open points, decisions after confirmation, sources, stage 8 categories and country examples, the intro's counts (tiles instead), the stage 6 design note, PART, pain.002 XML and translations (`config/catalogue-page.json`; entries that no longer match the document are build warnings).
+- **A card per check:** the catalogue's text, status, Built in, severity and code in the catalogue and in the app with the settings in use, and per part the finding title, hint, message, the settings it reads with their values, Fix the errors; folded "How it is checked" with the Schematron context and test, the JavaScript functions it calls and the fix action.
+- **Submenu at the top** while the page scrolls: Overview, 0–10, Out of scope, Countries (current section marked; one sideways row on phones), search (also function names, settings, rule ids), Filters: in the app, severity, built in, fix type, with tags to remove and Clear filters. Tiles with the counts filter by status.
+- **Addresses** per section, check and part: `#catalogue/stage-4`, `#catalogue/4.28`, `#catalogue/4.2-age`; Copy link on each card.
+- **Rule pop-up** from every finding of the report, the fix screen (the rule id) and the comparison: the check's card with the finding's part first and the values of that run's settings; "Show in the Catalogue" opens the page, Back returns to the same place of the results. Not in the printable report, CSV or email.
+- **Runs as: Single web page** when the single file is opened from a web address.
+- **Publishing without Actions** (work): `node tools/release.js [--next] [--push]` puts the single file on the branch `pages` (`index.html`, or `next/index.html`, with `.nojekyll`); it refuses without a build whose tests passed (`dist/build-info.json`). Steps for Copilot in `.github/copilot-instructions.md`.
+- github.com: the workflow builds and tests `main` and `next`, and publishes only `main`.
+
 ## 0.4.1-m3 – 2026-11-28 – Catalogue page
 
 - **Catalogue** in the menu (Validate · Catalogue · About, `#catalogue`): the whole validation catalogue document in the app's design – validation flow, every check of stages 0–10 with severity, reason code, what the app does with it ("In the app") and where it is built ("Built in": JavaScript, XML parser, XSD, Schematron, or Schematron with a JavaScript function for part of the check), decisions after confirmation, result report, out of scope, open points and sources.

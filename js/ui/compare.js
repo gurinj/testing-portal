@@ -159,7 +159,8 @@
     }).join('');
     const more = shown.length < gr.items.length
       ? `<div class="more"><button class="link" data-act="cmp-all" data-id="${esc(id)}" data-fid="ca-${esc(id)}">Show all ${gr.items.length.toLocaleString('en-US')} places</button></div>` : '';
-    return `<div class="fbody"><div class="locs${all ? ' all' : ''}"><table class="tbl"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>${more}</div></div>`;
+    const rule = TP.ui.report && TP.ui.report.ruleButton ? TP.ui.report.ruleButton(gr, `cr-${id}`, runN) : '';
+    return `<div class="fbody"><div class="locs${all ? ' all' : ''}"><table class="tbl"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>${more}</div>${rule ? `<div class="factions">${rule}</div>` : ''}</div>`;
   }
 
   function group(k, gr, i, v, cross, a, b) {

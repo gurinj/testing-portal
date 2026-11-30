@@ -3,7 +3,8 @@
  *
  * Screens (address after #):  start (none) · run · report (#report)
  *                              · XML viewer (#xml) · About (#about) · technical check (#check)
- *                              · Catalogue (#catalogue, js/ui/catalogue.js, a screen of TP.ui.screens)
+ *                              · Catalogue (#catalogue, js/ui/catalogue.js, a screen of TP.ui.screens),
+ *                                with places in it: #catalogue/stage-4, #catalogue/4.28, #catalogue/4.2-age
  * Each screen is a file in js/ui/ with render(state) and, if needed, mount(state).
  * All clicks go through one listener and the data-act attribute of the element.
  */
@@ -28,14 +29,16 @@
   };
   /*
    * Screens added by other files (M3: fix, compare, email): TP.ui.screens.<name> =
-   * { view(state), mount?(state), nav, title?(state), hash: '#name', needs?(state) → true when it can be shown }.
+   * { view(state), mount?(state), nav, title?(state), hash: '#name', needs?(state) → true when it can be shown,
+   *   route?(state, sub) → for addresses #name/<sub> }.
    * Their buttons: TP.ui.actions[<data-act>] = (dataset, state) => …
    */
   TP.ui.screens = TP.ui.screens || {};
   TP.ui.actions = TP.ui.actions || {};
   const screenOf = name => SCREENS[name] || TP.ui.screens[name];
 
-  function render(screenChanged) {
+  /* screenChanged: to the top; top (a number): back to that scroll position instead (Back from the Catalogue) */
+  function render(screenChanged, top) {
     const sc = screenOf(state.screen);
     const fid = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.fid : null;
     $('#app').innerHTML = sc.view(state);
@@ -44,7 +47,8 @@
       if (a.dataset.nav === sc.nav) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     }
     if (sc.mount) sc.mount(state);
-    if (screenChanged) { window.scrollTo(0, 0); const h = $('#app h1'); if (h) h.focus({ preventScroll: true }); }
+    if (screenChanged && typeof top === 'number') window.scrollTo(0, top);
+    else if (screenChanged) { window.scrollTo(0, 0); const h = $('#app h1'); if (h) h.focus({ preventScroll: true }); }
     else if (fid) { const el = document.querySelector(`[data-fid="${fid}"]`); if (el) el.focus({ preventScroll: true }); }
   }
 
@@ -69,7 +73,11 @@
     else if (h === 'xml' && state.result && state.lines) state.screen = 'xml';
     else if (h === 'report' || h === 'xml') { state.screen = state.result ? 'report' : 'start'; history.replaceState(null, '', state.result ? '#report' : location.pathname + location.search); }
     else {
-      const extra = Object.entries(TP.ui.screens).find(([, sc]) => sc.hash === '#' + h);
+      // #name/<sub>: a place in a screen that has one (the Catalogue)
+      const slash = h.indexOf('/'), base = slash < 0 ? h : h.slice(0, slash), sub = slash < 0 ? null : h.slice(slash + 1);
+      const routed = Object.entries(TP.ui.screens).find(([, sc]) => sc.hash === '#' + base && sc.route);
+      if (routed) { let x = sub; try { x = sub ? decodeURIComponent(sub) : null; } catch (e) { /* as typed */ } routed[1].route(state, x); }
+      const extra = routed || Object.entries(TP.ui.screens).find(([, sc]) => sc.hash === '#' + h);
       // a screen whose state is gone (Back to #fix after a new run): it may rebuild it from the current run
       if (extra && extra[1].needs && !extra[1].needs(state) && extra[1].restore) { try { extra[1].restore(state); } catch (e) { /* falls back below */ } }
       if (extra && (!extra[1].needs || extra[1].needs(state))) state.screen = extra[0];
@@ -79,7 +87,11 @@
         if (h) history.replaceState(null, '', state.screen === 'report' ? '#report' : location.pathname + location.search);
       }
     }
-    render(true);
+    // Back from the Catalogue to the screen the rule pop-up was opened on: the same place on it.
+    // Kept until the next click there (Back fires popstate and hashchange, both render).
+    const ret = state.returnTo;
+    if (ret && state.screen !== 'catalogue' && state.screen !== ret.screen) state.returnTo = null;
+    render(true, ret && ret.screen === state.screen ? ret.y : undefined);
   }
   window.addEventListener('hashchange', fromHash);
   window.addEventListener('popstate', fromHash);
@@ -193,6 +205,7 @@
     const b = e.target.closest('[data-act]');
     if (!b || b.disabled) return;
     const fn = ACTIONS[b.dataset.act] || TP.ui.actions[b.dataset.act];
+    if (state.returnTo && state.screen !== 'catalogue' && b.dataset.act !== 'rule-go') state.returnTo = null;
     if (fn) { e.preventDefault(); fn(b.dataset, state); }
   });
   document.addEventListener('change', e => {

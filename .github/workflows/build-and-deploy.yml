@@ -1,16 +1,19 @@
-# Builds, tests and publishes the Testing Portal (dist/site) to GitHub Pages on every push to main.
-# Repository settings: Pages > Source "GitHub Actions", visibility Private, variable DEPLOY_PAGES=true (docs/BUILD.md).
+# Builds and tests the Testing Portal on every push to main and next; publishes dist/site to GitHub Pages
+# only from main. A push to next is a try-out: its offline file is on the run's page (Actions › the run ›
+# Artifacts), the site stays as it is.
+# Repository settings: Pages > Source "GitHub Actions", variable DEPLOY_PAGES=true (docs/BUILD.md).
+# At work (GitHub Enterprise Server without Actions) this file is not used: tools/release.js publishes instead.
 name: Build and deploy
 on:
   push:
-    branches: [main]
+    branches: [main, next]
   workflow_dispatch:
 permissions:
   contents: read
   pages: write
   id-token: write
 concurrency:
-  group: pages
+  group: pages-${{ github.ref_name }}
   cancel-in-progress: true
 jobs:
   build:
@@ -24,17 +27,18 @@ jobs:
       # the offline file of every build, to download from the run's page (Actions › the run › Artifacts)
       - uses: actions/upload-artifact@v6
         with:
-          name: testing-portal-offline
+          name: testing-portal-offline-${{ github.ref_name }}
           path: dist/testing-portal.html
           retention-days: 30
-      - uses: actions/upload-pages-artifact@v5
+      - if: ${{ github.ref_name == 'main' }}
+        uses: actions/upload-pages-artifact@v5
         with:
           path: dist/site
-  # publishes only when the repository variable DEPLOY_PAGES is "true" (Settings › Secrets and variables ›
-  # Actions › Variables), so nothing goes on a Pages site before its visibility is set
+  # publishes only from main, and only when the repository variable DEPLOY_PAGES is "true" (Settings ›
+  # Secrets and variables › Actions › Variables), so nothing goes on a Pages site before its visibility is set
   deploy:
     needs: build
-    if: ${{ vars.DEPLOY_PAGES == 'true' }}
+    if: ${{ github.ref_name == 'main' && vars.DEPLOY_PAGES == 'true' }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages

@@ -8,8 +8,13 @@
  * Needs only Node.js. All tools come from tools/vendor/, nothing is downloaded.
  *
  * Output:
- *   dist/site/                 the separate files (GitHub Pages later, or python -m http.server)
- *   dist/testing-portal.html   the same app as one file, for offline use
+ *   dist/site/                 the separate files (GitHub Pages, or python -m http.server)
+ *   dist/testing-portal.html   the same app as one file, for offline use (and the page tools/release.js publishes)
+ *   dist/build-info.json       version and time of a build whose tests passed (tools/release.js needs it)
+ *
+ * The Catalogue page: config/catalogue-view.json is made first from the catalogue
+ * document (docs/reference/validation-catalogue.md, tools/catalogue-view.js), and the
+ * check texts of the built config/catalogue.json are the document's wording.
  */
 'use strict';
 const fs = require('fs');
@@ -160,6 +165,26 @@ function copySite() {
   log('copied site files');
 }
 
+/*
+ * The Catalogue page's data from the catalogue document (tools/catalogue-view.js):
+ * config/catalogue-view.json (not in git), and the document's check texts in the
+ * built config/catalogue.json (the "Check" line of a finding's details).
+ * A Markdown the converter cannot read stops the build here; what the document
+ * says against the app stops it in the tests. Returns the warnings.
+ */
+function catalogueView() {
+  const cv = require('./catalogue-view.js');
+  const { view, warnings } = cv.build();
+  write(path.join(ROOT, cv.OUT), JSON.stringify(view) + '\n');
+  log(`catalogue page: ${view.checks.length} checks, ${view.sections.length} sections (${cv.OUT})`);
+  for (const w of warnings) log(`WARNING ${w}`);
+  return { cv, view, warnings };
+}
+function catalogueTexts({ cv, view }) {
+  const f = path.join(SITE, 'config/catalogue.json');
+  write(f, JSON.stringify(cv.withCheckTexts(JSON.parse(read(f)), view), null, 2) + '\n');
+}
+
 /* ---------------------------------------------------------------- offline file */
 
 function bundleRulesWorker() {
@@ -199,7 +224,7 @@ function embeddedFiles(manifest) {
   const add = p => { files[p] = { enc: 'text', data: read(path.join(SITE, p)) }; };
   add('config/app.json');
   add('config/catalogue.json');
-  add('config/catalogue-doc.json');
+  add('config/catalogue-view.json');
   add('config/fixes.json');
   add('config/settings.json');
   add('rules/manifest.json');
@@ -252,7 +277,9 @@ function main() {
   const t0 = Date.now();
   fs.rmSync(DIST, { recursive: true, force: true });
   fs.mkdirSync(SITE, { recursive: true });
+  const cat = catalogueView();
   copySite();
+  catalogueTexts(cat);
   const manifest = compileRules();
   if (!args.has('--no-tests')) {
     log('running tests');
@@ -265,6 +292,10 @@ function main() {
     }
   }
   buildOffline(manifest);
+  // only a build that got this far may be published (tools/release.js)
+  const version = JSON.parse(read(path.join(ROOT, 'config/app.json'))).version;
+  write(path.join(DIST, 'build-info.json'), JSON.stringify({ version, built: new Date().toISOString(), tests: args.has('--no-tests') ? 'skipped' : 'passed', warnings: cat.warnings }, null, 2) + '\n');
+  for (const w of cat.warnings) log(`WARNING ${w}`);
   log(`done in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 }
 

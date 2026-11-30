@@ -1,9 +1,10 @@
 /*
  * Testing Portal – platform layer.
- * Everything that differs between the three ways the app runs is kept here:
+ * Everything that differs between the ways the app runs is kept here:
  *   site     – the separate files served by a web server (GitHub Pages, python http.server)
  *   artifact – the separate files published as a Claude artifact (claude.ai frame)
  *   offline  – the single HTML file built by tools/build.js, opened from disk
+ *   page     – the same single file opened from a web address (published by tools/release.js)
  * Other files never check the mode themselves; they call TP.platform / TP.assets.
  */
 (function (g) {
@@ -37,11 +38,11 @@
 
   /* ---------- mode ---------- */
   function mode() {
-    if (embedded()) return 'offline';
+    if (embedded()) return /^https?:$/.test((g.location || {}).protocol || '') ? 'page' : 'offline';
     if (g.claude && typeof g.claude.use === 'function') return 'artifact';
     return 'site';
   }
-  const MODE_LABEL = { offline: 'Offline file', artifact: 'Claude artifact', site: 'Web server' };
+  const MODE_LABEL = { offline: 'Offline file', page: 'Single web page', artifact: 'Claude artifact', site: 'Web server' };
 
   /* ---------- workers ---------- */
   /*

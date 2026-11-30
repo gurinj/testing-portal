@@ -1,0 +1,27 @@
+{
+  "_about": "Which parts of the catalogue document (docs/reference/validation-catalogue.md) the Catalogue page shows. The Markdown stays whole; what this file takes off the page stays in the repository only. tools/catalogue-view.js applies it on every build and prints a WARNING when an entry no longer matches the document (then that text is on the page). docs/specs/catalogue-page.md explains the entries.",
+  "sections": [
+    { "id": "overview", "title": "Overview", "from": ["flow", { "id": "report", "h3": "What the statuses mean" }] },
+    { "stages": true },
+    { "id": "scope", "title": "What the app does not check", "from": ["scope"] },
+    { "id": "countries", "title": "Countries", "countries": true, "lead": "The countries the app validates for, with what their country files set today. No country has its own rules yet (Stage 8)." }
+  ],
+  "repoOnly": ["decisions", "open", "sources"],
+  "remove": [
+    { "section": "flow", "text": " Decisions made since 18 Nov are listed under Decisions after confirmation." },
+    { "section": "stage-6", "block": "Keep these rules in a separate module" },
+    { "section": "stage-8", "block": "The pack of the selected country runs on top" },
+    { "section": "stage-8", "block": "Category | Typical checks" },
+    { "section": "stage-8", "block": "Illustrative examples for the packs" },
+    { "section": "stage-8", "block": "Country | Examples" },
+    { "section": "stage-8", "block": "The country list itself needs confirming" },
+    { "section": "report", "column": "PART" },
+    { "section": "report", "block": "Whether CMIplus accepts files partially" },
+    { "section": "report", "text": " Exports are a CSV of findings and a printable HTML report, plus a summary to share without payment data; the pain.002-like XML is not built." },
+    { "section": "report", "block": "The report contains:" },
+    { "section": "report", "block": "Summary: file name, version, selected country" }
+  ],
+  "replace": [
+    { "section": "report", "text": "In the app there is no PART status yet: an error anywhere", "with": "In the app an error anywhere" }
+  ]
+}

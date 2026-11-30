@@ -1,18 +1,17 @@
 #!/usr/bin/env node
 /*
- * Testing Portal – the Catalogue screen's data from the validation catalogue.
+ * Testing Portal – reads the validation catalogue (Markdown) into sections, blocks and check rows.
  *
- *   node tools/update-catalogue.js            docs/reference/validation-catalogue.md → config/catalogue-doc.json
+ *   node tools/update-catalogue.js            reads docs/reference/validation-catalogue.md and prints what it found
  *   node tools/update-catalogue.js <file.md>  another Markdown export of the catalogue document
- *   node tools/update-catalogue.js --check    exit 1 if config/catalogue-doc.json is not the current conversion
  *
  * The catalogue document is the original: export it as Markdown (the document's
- * Export menu), save it as docs/reference/validation-catalogue.md and run this
- * script. Never edit config/catalogue-doc.json by hand. The tests check that the
- * file is the conversion of the Markdown and that its checks are the checks of
- * config/catalogue.json (tests/features/catalogue.test.js).
+ * Export menu) or edit docs/reference/validation-catalogue.md, and push. Every build
+ * reads it with convert() below (tools/catalogue-view.js makes the Catalogue page's
+ * data, config/catalogue-view.json); nothing has to be run by hand. This script only
+ * shows quickly whether the Markdown can be read: a line it cannot read is named.
  *
- * Text keeps the document's inline Markdown (links, `code`, **bold**); the screen
+ * Text keeps the document's inline Markdown (links, `code`, **bold**); the page
  * turns it into HTML (js/ui/catalogue.js).
  */
 'use strict';
@@ -20,7 +19,6 @@ const fs = require('fs');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const SOURCE = 'docs/reference/validation-catalogue.md';
-const OUT = 'config/catalogue-doc.json';
 
 const MONTHS = { Jan: 1, Feb: 2, Mar: 3, Apr: 4, May: 5, Jun: 6, Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12 };
 const SECTION_IDS = [
@@ -126,19 +124,13 @@ const checkRows = doc => doc.sections.flatMap(s => s.blocks.filter(b => b.checks
 const text = doc => JSON.stringify(doc, null, 1) + '\n';
 
 if (require.main === module) {
-  const args = process.argv.slice(2);
-  const check = args.includes('--check');
-  const src = path.resolve(ROOT, args.find(a => !a.startsWith('--')) || SOURCE);
-  const out = text(convert(fs.readFileSync(src, 'utf8')));
-  const dst = path.join(ROOT, OUT);
-  if (check) {
-    const same = fs.existsSync(dst) && fs.readFileSync(dst, 'utf8') === out;
-    console.log(same ? `${OUT} is up to date` : `${OUT} is not the conversion of ${path.relative(ROOT, src)}: run node tools/update-catalogue.js`);
-    process.exit(same ? 0 : 1);
-  }
-  fs.writeFileSync(dst, out);
-  const doc = JSON.parse(out);
-  console.log(`wrote ${OUT}: ${doc.sections.length} sections, ${checkRows(doc).length} checks`);
+  const src = path.resolve(ROOT, process.argv.slice(2).find(a => !a.startsWith('--')) || SOURCE);
+  try {
+    const doc = convert(fs.readFileSync(src, 'utf8'));
+    const rows = checkRows(doc);
+    const by = s => rows.filter(r => r.status === s).length;
+    console.log(`${path.relative(ROOT, src)}: ${doc.title}, ${doc.date}\n${doc.sections.length} sections, ${rows.length} checks: ${by('yes')} yes, ${by('off')} off, ${by('silent')} cannot fire, ${by('covered')} covered by, ${by('notbuilt')} not built`);
+  } catch (err) { console.error(`The Markdown cannot be read: ${err.message}`); process.exit(1); }
 }
 
-module.exports = { convert, checkRows, text, SOURCE, OUT };
+module.exports = { convert, checkRows, text, SOURCE };

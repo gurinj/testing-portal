@@ -67,12 +67,12 @@ report ──► propose (js/fix/propose.js)   config/fixes.json: per check id(-
 | `index.html`, `css/`, `fonts/` | The page and its design (tokens in `css/base.css`). |
 | `js/platform.js` | Everything that differs between site, Claude artifact and offline file: loading files, starting workers, downloads, clipboard. |
 | `js/validation/` | Pipeline, stages, workers, findings; `functions/` the JavaScript the rules call (settings, payment type, IBAN/BIC/LEI/RF, character sets, dates, guideline lists, and one file per stage for its own helpers); the list of function files is in `rules-worker.js` (the tests and tools read it from there). |
-| `js/ui/` | Screens: `start.js`, `run.js`, `report.js`, `xml-viewer.js`, `about.js`, `catalogue.js`, `technical-check.js`, `fix.js`, `compare.js`, `email.js`; `exports.js` (CSV, printable report, summary); `common.js` (icons, wording). `js/app.js` holds the state, the core screens and the events. |
+| `js/ui/` | Screens: `start.js`, `run.js`, `report.js`, `xml-viewer.js`, `about.js`, `catalogue.js`, `technical-check.js`, `fix.js`, `compare.js`, `email.js`; `rule-popup.js`; `exports.js` (CSV, printable report, summary); `common.js` (icons, wording). `js/app.js` holds the state, the core screens and the events. |
 | `js/fix/` | M3 fixes: `locate.js` (elements and exact positions, one saxes pass), `edit.js` (apply, preview), `checks.js` (checks of typed values), `propose.js`, `session.js` (runs), `actions/` (one file per kind of fix). |
 | `js/compare/`, `js/email/` | M3 run comparison and email builder (no DOM, also used by the Node tests). |
 | `js/dev/` | Test file generator (used by the check page and the Node tests). |
 | `rules/` | Schematron sources: `stages/` (one file per catalogue stage, written for `.03`, compiled for `.03` and `.09`), `countries/` (11 files, empty until the country rules come). |
-| `config/` | `app.json` (version, rules date, size limit, list of countries), `catalogue.json` (title, check, hint, reason code and module of every check id, `parts` with their own title, `coveredBy`), `settings.json` (limits, lists, guideline values, `checks`), `countries/<CC>.json` (currency, SEPA, character set, versions, holidays, cut-off, payment types, domestic codes, `settings`), `reference/` (ISO and EPC lists, see its README), `fixes.json` (what the Fix screen proposes per check), `templates/email.en.json` (texts of the email). |
+| `config/` | `app.json` (version, rules date, size limit, list of countries), `catalogue.json` (title, check, hint, reason code and module of every check id, `parts` with their own title, `coveredBy`), `settings.json` (limits, lists, guideline values, `checks`), `countries/<CC>.json` (currency, SEPA, character set, versions, holidays, cut-off, payment types, domestic codes, `settings`), `reference/` (ISO and EPC lists, see its README), `fixes.json` (what the Fix screen proposes per check), `templates/email.en.json` (texts of the email), `catalogue-page.json` (what of the catalogue document stays off the Catalogue page); `catalogue-view.json` is made by the build. |
 | `schemas/` | Official ISO 20022 XSDs pain.001.001.03 and .09. |
 | `lib/` | Third-party browser code (see section 8). |
 | `tests/` | `run-tests.js` (general tests, then every `stages/*.test.js` and `features/*.test.js`), `expected/`, `lib/engine.js` (the engine in Node without workers) and `run-bank.js` (the bank's test files in `files/bank/`, never committed or zipped). |
@@ -86,6 +86,7 @@ report ──► propose (js/fix/propose.js)   config/fixes.json: per check id(-
 | site | `dist/site/` on a web server (python http.server now, GitHub Pages later) | rules: classic worker by path; XSD: module worker by path | `fetch()` by relative path |
 | artifact | `dist/site/` published as a Claude artifact | as site | as site |
 | offline | `dist/testing-portal.html` opened from disk | both classic workers from `blob:` URLs, source embedded by the build | embedded in `window.TP_EMBEDDED` |
+| page | the same single file opened from a web address (branch `pages`, `tools/release.js`); About: "Single web page" | as offline | as offline |
 
 Only `js/platform.js` knows the mode (`TP.platform.mode()`).
 
@@ -155,11 +156,12 @@ The rules worker runs the **SaxonJS 2.7 Node build (`SaxonJS2N.js`) unchanged**,
 ## 7. Build and tests
 
 `node tools/build.js` (Node.js only, no downloads):
-1. copies the site files to `dist/site/`;
+0. makes the Catalogue page's data `config/catalogue-view.json` from `docs/reference/validation-catalogue.md` and the app's configuration (`tools/catalogue-view.js`, `config/catalogue-page.json`);
+1. copies the site files to `dist/site/`, with the catalogue's check texts in `config/catalogue.json`;
 2. compiles every `.sch` with rules in `rules/stages/` and `rules/countries/`, once per version, and writes `dist/site/rules/manifest.json`;
    The compiled XSLT is changed before the SEF step: elements only (no attribute or text visits), `js:tpLocation` for locations, and no `svrl:fired-rule` output (`slimReport`, about 40 % faster).
 3. runs `tests/run-tests.js` (same code as the browser: stages 0–2, XSD worker functions, rules core, report builder), then `tests/run-bank.js` if the bank's test files are on this computer (lists changes, does not stop the build);
-4. builds `dist/testing-portal.html` with everything embedded.
+4. builds `dist/testing-portal.html` with everything embedded, then `dist/build-info.json` (only a build that got this far can be published by `tools/release.js`).
 
 `node tools/build.js --no-tests` skips step 3. `node tools/speed-rules.js 10000` times each rule file on a generated file.
 
@@ -171,7 +173,8 @@ The rules worker runs the **SaxonJS 2.7 Node build (`SaxonJS2N.js`) unchanged**,
 | Run: one card per module with the real progress | – | `js/ui/run.js` |
 | Report: status, facts, module strip, severity chips, search, findings by level, payment blocks and transactions | `#report` | `js/ui/report.js` |
 | XML viewer: line markers, step through findings, go to line; only the lines in view are in the page | `#xml` | `js/ui/xml-viewer.js` |
-| Catalogue: the validation catalogue document (whole), check tables with status, severity and search filters, what the settings in use change | `#catalogue` | `js/ui/catalogue.js` (data: `config/catalogue-doc.json`) |
+| Catalogue: overview, stages 0–10 with a card per check (catalogue text, app details per part, settings with their values, folded Schematron rule and function names), out of scope, countries; sticky submenu, filters (status, severity, built in, fix), search; `#catalogue/<section or check>` | `#catalogue` | `js/ui/catalogue.js` (data: `config/catalogue-view.json`, made by the build, `docs/specs/catalogue-page.md`) |
+| Rule pop-up: the card of a finding's check, its part first, the run's settings; from the report, the fix screen and the comparison | – | `js/ui/rule-popup.js` |
 | About: version, limits, settings, notices, link to the Catalogue | `#about` | `js/ui/about.js` |
 | Fix the errors: proposals per finding, before/after view, apply and validate again | `#fix` | `js/ui/fix.js` |
 | Compare runs: resolved, still open, new | `#compare` | `js/ui/compare.js` |

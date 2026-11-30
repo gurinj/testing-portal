@@ -201,6 +201,13 @@
     return gr.items.indexOf(items[0]);
   }
 
+  /* the rule of a finding in the Catalogue, in a pop-up (js/ui/rule-popup.js); n: the run, for its settings */
+  function ruleButton(gr, fid, n) {
+    if (!gr.rule || /\.engine$/.test(gr.rule)) return '';
+    const key = gr.rule + (gr.part ? '-' + gr.part : '');
+    return `<button class="btn sec sm" data-act="rule" data-r="${esc(gr.rule)}" data-p="${esc(gr.part || '')}"${n != null ? ` data-n="${n}"` : ''} data-fid="${esc(fid)}">${ic('info', 18)}Rule ${esc(key)} in the catalogue</button>`;
+  }
+
   function vGroup(s, { gr, items, filtered }) {
     const S = SEV[gr.severity], multi = gr.count > 1, open = s.view.open.has(gr.id);
     const idx = locIdx(s, gr, items), it = gr.items[idx];
@@ -233,6 +240,7 @@
           ${shown < items.length ? `<div class="more"><button class="link" data-act="locmore" data-g="${gr.id}" data-fid="lm-${gr.id}">Show ${Math.min(PAGE, items.length - shown)} more of ${(items.length - shown).toLocaleString('en-US')}</button></div>` : ''}</div>` : ''}
         <div class="factions">
           ${s.result.text && it.line ? `<button class="btn sec sm" data-act="xml" data-g="${gr.id}" data-i="${idx}" data-fid="x-${gr.id}">${ic('code', 18)}Open in XML viewer</button>` : ''}
+          ${ruleButton(gr, `r-${gr.id}`)}
         </div>
       </div>`;
     }
@@ -298,5 +306,5 @@
     box.innerHTML = vTxRows(s, b, upto);
   }
 
-  TP.ui.report = { render, renderFind, visibleGroups, fillTxs, statusCopy, typeLabel, typesText };
+  TP.ui.report = { render, renderFind, visibleGroups, fillTxs, statusCopy, typeLabel, typesText, ruleButton };
 })(typeof self !== 'undefined' ? self : globalThis);

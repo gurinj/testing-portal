@@ -1,6 +1,6 @@
 # M3 addition – Catalogue page
 
-**Status:** done · green light 2026-11-28
+**Status:** done · green light 2026-11-28 · the page is replaced in 0.4.2-m3, see `docs/specs/catalogue-page.md`
 **Version:** 0.4.1-m3
 **Source:** the catalogue document "Payments Validator – pain.001 Validation Catalogue (Phase 1)" in the Claude project, state of 2026-11-28 (with the "In the app" and "Built in" columns), and its HTML copy `claude/payments-validator-validation-catalogue.html`, whose design the screen follows.
 

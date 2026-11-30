@@ -64,7 +64,7 @@
     const editable = p.kind !== 'calculated';
     return `<tr id="row-${p.id}" class="${p.sel ? '' : 'off'}">
         <td><input type="checkbox" data-fix-sel="${p.id}" data-fid="s-${p.id}" aria-label="Apply the change for: ${esc(p.title)}" ${p.sel ? 'checked' : ''}></td>
-        <td><span class="rule"><span class="sev ${p.severity} sm" title="${S.w}">${ic(S.ic, 13)}</span>${esc(ruleId(p))}</span></td>
+        <td><span class="rule"><span class="sev ${p.severity} sm" title="${S.w}">${ic(S.ic, 13)}</span><button class="link" data-act="rule" data-r="${esc(p.rule)}" data-p="${esc(p.part || '')}" data-fid="rl-${p.id}" title="Rule ${esc(ruleId(p))} in the catalogue" aria-label="Rule ${esc(ruleId(p))}: details from the catalogue">${esc(ruleId(p))}</button></span></td>
         <td class="fld" data-l="Field">${esc(p.field)}${p.changesPayment ? '<small>Changes the payment</small>' : ''}${p.note ? `<small class="muted">${esc(p.note)}</small>` : ''}</td>
         <td class="nw" data-l="Where">${multi ? `<b>${plural(p.rows.length, 'place')}</b>` : esc(r.where) + elOf(r)}</td>
         <td class="code old" data-l="Current value">${val(r.old)}</td>
